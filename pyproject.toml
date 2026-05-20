@@ -1,0 +1,20 @@
+[project]
+name = "steering-gemma"
+version = "0.1.0"
+description = "Textual TUI + Modal-served Gemma-4-31B with live steering vector controls."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.28.1",
+    "modal>=1.4.2",
+    "pydantic>=2.13.4",
+    "rich>=15.0.0",
+    "textual>=8.2.6",
+    "textual-dev>=1.8.0",
+]
+
+[project.scripts]
+steering-gemma = "tui.app:main"
+
+[tool.uv]
+package = false
