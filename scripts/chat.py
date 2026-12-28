@@ -3,6 +3,7 @@
 Usage:
   uv run python scripts/chat.py "your prompt here"
   uv run python scripts/chat.py --steering happy=1.0 --steering pirate=0.5 "tell me a story"
+  uv run python scripts/chat.py --recipe tetraslam "tell me a story"
   uv run python scripts/chat.py --list-vectors
 """
 from __future__ import annotations
@@ -16,6 +17,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tui.api_client import SteeringClient, SteeringEntry  # noqa: E402
+from tui.config import RECIPES_PATH  # noqa: E402
+from tui.recipes import RecipeStore  # noqa: E402
 
 DEFAULT_URL = os.environ.get(
     "STEERING_GEMMA_URL",
@@ -39,12 +42,22 @@ async def amain() -> int:
     p.add_argument("--url", default=DEFAULT_URL)
     p.add_argument("--system", default="You are a helpful assistant.")
     p.add_argument("--steering", action="append", default=[])
+    p.add_argument("--recipe", help="start from a saved recipe; --steering entries override it")
+    p.add_argument("--list-recipes", action="store_true")
     p.add_argument("--temp", type=float, default=0.7)
     p.add_argument("--top-p", type=float, default=0.95)
     p.add_argument("--max-tokens", type=int, default=256)
     p.add_argument("--list-vectors", action="store_true")
     p.add_argument("--health", action="store_true")
     args = p.parse_args()
+
+    if args.list_recipes:
+        recipes = RecipeStore(RECIPES_PATH).all()
+        if not recipes:
+            print(f"(no recipes in {RECIPES_PATH})")
+        for r in recipes:
+            print(r.share_line())
+        return 0
 
     client = SteeringClient(args.url)
 
@@ -65,6 +78,16 @@ async def amain() -> int:
         p.error("prompt required (or use --list-vectors / --health)")
 
     steering = parse_steering(args.steering)
+    if args.recipe:
+        recipe = RecipeStore(RECIPES_PATH).get(args.recipe)
+        if recipe is None:
+            raise SystemExit(f"no recipe named {args.recipe!r} in {RECIPES_PATH}")
+        overrides = {s.name for s in steering}
+        steering = [
+            SteeringEntry(name=s["name"], magnitude=s["magnitude"])
+            for s in recipe.steering
+            if s["name"] not in overrides
+        ] + steering
     print(f"→ url={args.url}")
     print(f"→ steering={steering}")
     print()

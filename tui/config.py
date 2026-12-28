@@ -8,6 +8,7 @@ from pathlib import Path
 
 
 CONFIG_PATH = Path(os.environ.get("STEERING_GEMMA_CONFIG", str(Path.home() / ".config" / "steering-gemma" / "config.json")))
+RECIPES_PATH = Path(os.environ.get("STEERING_GEMMA_RECIPES", str(CONFIG_PATH.parent / "recipes.json")))
 HISTORY_PATH = Path(os.environ.get("STEERING_GEMMA_HISTORY", str(Path.home() / ".local" / "share" / "steering-gemma" / "history.db")))
 
 

@@ -1,11 +1,14 @@
-"""Modal screens: settings and vector training."""
+"""Modal screens: settings, vector training, and recipes."""
 from __future__ import annotations
 
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
-from textual.widgets import Button, Input, Label, Static, TextArea
+from textual.widgets import Button, Input, Label, ListItem, ListView, Static, TextArea
+
+from .recipes import Recipe, RecipeError, RecipeStore, format_mix, parse_share_line
+from .widgets import _safe
 
 
 class SettingsScreen(ModalScreen[dict | None]):
@@ -189,3 +192,132 @@ class EditMessageScreen(ModalScreen[str | None]):
             self.dismiss(None)
             return
         self.action_save()
+
+
+class RecipeItem(ListItem):
+    def __init__(self, recipe: Recipe, available: set[str], name_width: int = 0) -> None:
+        missing = [s["name"] for s in recipe.steering if s["name"] not in available]
+        line = f"[b]{_safe(recipe.name.ljust(name_width))}[/]  [dim]{_safe(recipe.summary())}[/]"
+        if missing:
+            line += f"  [red]missing: {_safe(', '.join(missing))}[/]"
+        super().__init__(Static(line))
+        self.recipe_name = recipe.name
+
+
+class RecipesScreen(ModalScreen[Recipe | None]):
+    """Save the current dial mix under a name, or pick a saved one to apply.
+
+    Typing `name: happy +3, poetic -2` imports a recipe someone shared
+    instead of snapshotting the current dials. Dismisses with the recipe to
+    apply, or None.
+    """
+
+    BINDINGS = [
+        Binding("escape", "dismiss(None)", "Cancel"),
+        Binding("delete", "delete_selected", "Delete", show=False),
+    ]
+
+    def __init__(self, store: RecipeStore, current_mix: list[dict], available: set[str]):
+        super().__init__()
+        self.store = store
+        self.current_mix = current_mix
+        self.available = available
+
+    def compose(self) -> ComposeResult:
+        mix = format_mix(self.current_mix) or "[dim]all dials at zero[/]"
+        with Vertical(id="recipes-dialog"):
+            yield Static("⁂  recipes", classes="pane-title")
+            yield Static(f"current mix  {mix}", id="recipe-current")
+            with Horizontal(id="recipe-save-row"):
+                yield Input(
+                    placeholder="name this mix, or paste `name: happy +3, poetic -2`",
+                    id="recipe-name",
+                )
+                yield Button("save", id="recipe-save", variant="success")
+            yield ListView(id="recipe-list")
+            yield Static(
+                "enter applies · copy puts the share line on your clipboard",
+                classes="vector-row-desc",
+            )
+            with Horizontal(id="recipe-actions"):
+                yield Button("delete", id="recipe-delete", variant="error")
+                yield Button("copy", id="recipe-copy")
+                yield Button("cancel", id="cancel")
+                yield Button("apply", id="recipe-apply", variant="primary")
+
+    def on_mount(self) -> None:
+        self._render_list()
+        # Dials already moved: you probably came here to name them.
+        if self.store.all() and not self.current_mix:
+            self.query_one("#recipe-list", ListView).focus()
+        else:
+            self.query_one("#recipe-name", Input).focus()
+
+    def _render_list(self, select: str | None = None) -> None:
+        listv = self.query_one("#recipe-list", ListView)
+        listv.clear()
+        recipes = self.store.all()
+        if not recipes:
+            listv.append(ListItem(Static("[dim]no recipes yet. dial something in and name it above.[/]"), disabled=True))
+            return
+        width = min(24, max(len(r.name) for r in recipes))
+        for r in recipes:
+            listv.append(RecipeItem(r, self.available, width))
+        names = [r.name for r in recipes]
+        listv.index = names.index(select) if select in names else 0
+
+    def _selected(self) -> Recipe | None:
+        item = self.query_one("#recipe-list", ListView).highlighted_child
+        if isinstance(item, RecipeItem):
+            return self.store.get(item.recipe_name)
+        return None
+
+    def _save_from_input(self) -> None:
+        inp = self.query_one("#recipe-name", Input)
+        text = inp.value.strip()
+        try:
+            if ":" in text:
+                name, mix = parse_share_line(text)
+            else:
+                name, mix = text, self.current_mix
+            recipe = self.store.save(name, mix)
+        except RecipeError as e:
+            self.app.notify(str(e), severity="error")
+            return
+        inp.value = ""
+        self._render_list(select=recipe.name)
+        self.app.notify(f"saved recipe '{recipe.name}'", timeout=2.0)
+
+    def action_delete_selected(self) -> None:
+        recipe = self._selected()
+        if recipe is None:
+            return
+        self.store.delete(recipe.name)
+        self._render_list()
+        self.app.notify(f"deleted recipe '{recipe.name}'", timeout=2.0)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "recipe-name":
+            self._save_from_input()
+
+    def on_list_view_selected(self, event: ListView.Selected) -> None:
+        if isinstance(event.item, RecipeItem):
+            self.dismiss(self.store.get(event.item.recipe_name))
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id
+        if bid == "cancel":
+            self.dismiss(None)
+        elif bid == "recipe-save":
+            self._save_from_input()
+        elif bid == "recipe-delete":
+            self.action_delete_selected()
+        elif bid == "recipe-copy":
+            recipe = self._selected()
+            if recipe is not None:
+                self.app.copy_to_clipboard(recipe.share_line())
+                self.app.notify(f"copied: {recipe.share_line()}", timeout=3.0)
+        elif bid == "recipe-apply":
+            recipe = self._selected()
+            if recipe is not None:
+                self.dismiss(recipe)

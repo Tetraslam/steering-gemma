@@ -41,6 +41,14 @@ verbose     +5    ornate         /  -5    "ok."
 
 Directions compose linearly, so `happy +5`, `pirate +3`, and `poetic +2` become one intervention. Every message snapshots its active mix, and every chat survives locally in SQLite.
 
+A mix worth keeping becomes a recipe. `ctrl-o` names the current dials, and picking a recipe later sets every dial at once. Recipes travel as one line of text, so you can paste someone else's into the same box:
+
+```text
+tetraslam mode: happy +3, poetic +2, formal -2
+```
+
+The CLI reads the same file: `uv run python scripts/chat.py --recipe "tetraslam mode" "good morning"`.
+
 You can also make stranger controls:
 
 ```bash
@@ -82,7 +90,8 @@ The server streams OpenAI-style SSE from vLLM, while a worker extension injects 
 ```text
 ctrl-n  new chat       ctrl-r  refresh vectors   ctrl-t  train a vector
 ctrl-e  edit message   ctrl-m  toggle markdown   ctrl-s  settings
-f2      rename chat    escape  stop generation   ctrl-q  quit
+f2      rename chat    escape  stop generation   ctrl-o  recipes
+ctrl-q  quit
 ```
 
 The practical range is usually `±3` to `±6`. Below that, instruction tuning often wins. Above `±8`, coherence begins to shear apart, which can also be interesting.

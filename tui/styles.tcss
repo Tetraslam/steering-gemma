@@ -201,6 +201,7 @@ Screen { background: $surface; }
 #vec-actions > Button {
     width: 1fr;
     height: 3;
+    min-width: 0;
     margin-right: 1;
 }
 
@@ -266,3 +267,37 @@ ModalScreen { align: center middle; }
 #train-dialog Button {
     margin-left: 1;
 }
+
+/* Recipes ------------------------------------------------------------- */
+#recipes-dialog {
+    width: 84;
+    height: auto;
+    max-height: 90%;
+    border: thick $primary;
+    background: $panel;
+    padding: 1 2;
+}
+
+#recipe-current { color: $text-muted; margin: 0 0 1 0; }
+
+#recipe-save-row { height: 3; }
+#recipe-name { width: 1fr; }
+#recipe-save { width: 10; margin-left: 1; }
+
+#recipe-list {
+    height: auto;
+    max-height: 14;
+    min-height: 3;
+    margin: 1 0;
+    border: round $primary 30%;
+}
+
+#recipe-list > ListItem { padding: 0 1; }
+
+#recipe-actions {
+    height: 3;
+    align-horizontal: right;
+    margin-top: 1;
+}
+
+#recipe-actions > Button { margin-left: 1; }

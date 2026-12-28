@@ -24,11 +24,13 @@ from textual.widgets import (
 )
 
 from .api_client import APIError, SteeringClient, SteeringEntry, VectorMeta
-from .config import Config, HISTORY_PATH
+from .config import Config, HISTORY_PATH, RECIPES_PATH
 from .history import HistoryStore, Message, Session
+from .recipes import Recipe, RecipeStore, format_mix
 from .screens import (
     ConfirmScreen,
     EditMessageScreen,
+    RecipesScreen,
     SettingsScreen,
     TextPromptScreen,
     TrainScreen,
@@ -47,7 +49,8 @@ WELCOME_TEXT = (
     "[dim]A direct line into Gemma 4 31B's residual stream.[/]\n"
     "[dim]Toggle a vector on the right, nudge the magnitude, send a message.[/]\n\n"
     "[dim]Press [b]ctrl-n[/] for a new chat, [b]ctrl-r[/] to refresh vectors,[/]\n"
-    "[dim][b]ctrl-t[/] to train a new vector, [b]ctrl-s[/] for settings.[/]"
+    "[dim][b]ctrl-t[/] to train a new vector, [b]ctrl-o[/] for recipes,[/]\n"
+    "[dim][b]ctrl-s[/] for settings.[/]"
 )
 
 
@@ -70,6 +73,7 @@ class SteeringApp(App):
         Binding("ctrl+backspace", "pop_last_message", "Pop msg"),
         Binding("ctrl+r", "refresh_vectors", "Refresh"),
         Binding("ctrl+t", "train_vector", "Train"),
+        Binding("ctrl+o", "open_recipes", "Recipes"),
         Binding("ctrl+s", "open_settings", "Settings"),
         Binding("ctrl+m", "toggle_markdown", "Markdown"),
         Binding("ctrl+q", "quit", "Quit"),
@@ -82,6 +86,7 @@ class SteeringApp(App):
         super().__init__()
         self.config = Config.load()
         self.history = HistoryStore(HISTORY_PATH)
+        self.recipes = RecipeStore(RECIPES_PATH)
         self.client: Optional[SteeringClient] = None
         self.vectors: dict[str, VecState] = {}
         self.current_session: Optional[Session] = None
@@ -115,6 +120,7 @@ class SteeringApp(App):
                 yield VerticalScroll(id="vectors-list")
                 with Horizontal(id="vec-actions"):
                     yield Button("refresh", id="btn-refresh", variant="default")
+                    yield Button("recipes", id="btn-recipes", variant="default")
                     yield Button("+ train", id="btn-train", variant="success")
         with Horizontal(id="status-bar"):
             yield Static("ready", id="status-text")
@@ -407,6 +413,31 @@ class SteeringApp(App):
         finally:
             self.is_busy = False
 
+    def action_open_recipes(self) -> None:
+        def _on_close(recipe: Recipe | None) -> None:
+            if recipe is not None:
+                self.apply_recipe(recipe)
+
+        self.push_screen(
+            RecipesScreen(self.recipes, self._current_steering_payload(), set(self.vectors)),
+            _on_close,
+        )
+
+    def apply_recipe(self, recipe: Recipe) -> None:
+        """Set every dial to the recipe's mix. Dials not in the recipe go to zero."""
+        missing = [s["name"] for s in recipe.steering if s["name"] not in self.vectors]
+        self._apply_steering_state(recipe.steering)
+        self._persist_session_steering()
+        applied = format_mix(self._current_steering_payload()) or "nothing"
+        self.set_status(f"recipe '{recipe.name}' · {applied}")
+        if missing:
+            self.notify(
+                f"recipe '{recipe.name}' wants {', '.join(missing)}, which this backend doesn't have",
+                severity="warning",
+            )
+        else:
+            self.notify(f"applied '{recipe.name}'", timeout=2.0)
+
     def action_open_settings(self) -> None:
         def _on_close(result: dict | None) -> None:
             if not result:
@@ -557,6 +588,10 @@ class SteeringApp(App):
     @on(Button.Pressed, "#btn-refresh")
     def _on_btn_refresh(self) -> None:
         self.action_refresh_vectors()
+
+    @on(Button.Pressed, "#btn-recipes")
+    def _on_btn_recipes(self) -> None:
+        self.action_open_recipes()
 
     @on(Button.Pressed, "#btn-train")
     def _on_btn_train(self) -> None:

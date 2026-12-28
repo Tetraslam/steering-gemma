@@ -79,6 +79,8 @@ that:
 - `ctrl-r` — refresh vectors (after training a new one outside the TUI)
 - `ctrl-t` — train a new vector (runs on the inference container — usually
   ~2-3 min while chat is paused)
+- `ctrl-o` — recipes: save the current dial mix under a name, or apply a
+  saved one (sets every dial; dials not in the recipe go to zero)
 - `ctrl-s` — settings (API URL, sampling, system prompt)
 - `ctrl-q` — quit
 
@@ -105,7 +107,22 @@ Examples that worked well in testing:
   the sun popped peek-a-boo!"
 
 Chat history lives in `~/.local/share/steering-gemma/history.db`, config in
-`~/.config/steering-gemma/config.json`.
+`~/.config/steering-gemma/config.json`, recipes in
+`~/.config/steering-gemma/recipes.json` (override with `STEERING_GEMMA_RECIPES`).
+
+## recipes
+
+A recipe is a named mix, written as one line:
+
+```text
+tetraslam mode: happy +3, poetic +2, formal -2
+```
+
+Type a bare name in the recipes dialog to snapshot the current dials, or paste
+a whole line to import someone else's. `copy` puts the selected recipe's line
+on your clipboard (OSC 52, so it works over SSH). Recipes that mention vectors
+this backend doesn't have still apply the rest, and the dialog flags what's
+missing in red.
 
 ## CLI smoke test
 
@@ -115,6 +132,19 @@ If you want to confirm the backend works without firing up the TUI:
 uv run python scripts/chat.py --health
 uv run python scripts/chat.py --list-vectors
 uv run python scripts/chat.py --steering pirate=1.5 "Hello there!"
+uv run python scripts/chat.py --list-recipes
+uv run python scripts/chat.py --recipe "tetraslam mode" --steering formal=0 "Hello there!"
+```
+
+`--steering` entries override the recipe's value for that vector.
+
+## tests
+
+Local tests run the real TUI against a fake backend; nothing touches Modal.
+
+```bash
+uv run pytest
+uv run python scripts/smoke_tui.py
 ```
 
 ## architecture notes
